@@ -341,7 +341,7 @@ async function doLogin(){
     if(result && result.ok){
       await handlePostAuth();
     }else{
-      $('loginErr').textContent = 'Pogrešno korisničko ime ili lozinka.';
+      $('loginErr').textContent = (result && result.error) || 'Pogrešno korisničko ime ili lozinka.';
       $('loginErr').classList.add('visible');
       $('loginPass').value = '';
       $('loginPass').focus();

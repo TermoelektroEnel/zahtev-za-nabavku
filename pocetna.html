@@ -107,7 +107,7 @@ async function doLogin(){
     const res = await fetch(SCRIPT_URL, { method:'POST', body: JSON.stringify({ action:'checkLogin', username, password }) });
     const r = await res.json();
     if(r && r.ok) await posPrijave_();
-    else { greska_('loginErr','Pogrešno korisničko ime ili lozinka.'); $('loginPass').value=''; $('loginPass').focus(); }
+    else { greska_('loginErr', (r && r.error) || 'Pogrešno korisničko ime ili lozinka.'); $('loginPass').value=''; $('loginPass').focus(); }
   }catch(e){ greska_('loginErr','Greška pri povezivanju.'); }
   $('loginBtn').disabled = false;
 }
