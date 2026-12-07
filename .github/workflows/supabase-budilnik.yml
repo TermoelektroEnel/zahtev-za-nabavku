@@ -1,0 +1,31 @@
+# Svaki dan pošalje jedan mali upit Supabase bazi, da je besplatni plan
+# ne bi pauzirao posle 7 dana bez korišćenja (tada prijava u aplikaciju
+# i BZR evidencije prestaje da radi).
+# Ako baza ne odgovori, posao padne i GitHub pošalje mejl vlasniku repoa.
+# Ključ je isti javni (publishable) ključ kao u supabase-config.js.
+name: Supabase budilnik
+
+on:
+  schedule:
+    - cron: '0 6 * * *'   # svaki dan u 06:00 UTC
+  workflow_dispatch:       # ručno pokretanje iz kartice Actions
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upit ka bazi
+        env:
+          SB_URL: https://yalsccrxelnswxdekzsf.supabase.co
+          SB_KEY: sb_publishable_PiwJNk84lByWzFnK2VE67A_05B8JKE-
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -m 30 -o /dev/null -w '%{http_code}' \
+              "$SB_URL/rest/v1/gradilista?select=*&limit=1" \
+              -H "apikey: $SB_KEY" -H "Accept-Profile: public")
+            echo "Pokušaj $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 60
+          done
+          echo "Baza ne odgovara - proveri Supabase Dashboard (možda je pauzirana)."
+          exit 1

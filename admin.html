@@ -382,7 +382,7 @@ async function doLogin(){
         loadAll();
       }
     }else{
-      $('loginErr').textContent = 'Pogrešno korisničko ime ili lozinka.';
+      $('loginErr').textContent = (result && result.error) || 'Pogrešno korisničko ime ili lozinka.';
       $('loginErr').classList.add('visible');
       $('loginPass').value = '';
       $('loginPass').focus();

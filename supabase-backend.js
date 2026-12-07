@@ -124,15 +124,34 @@
   /* ============================================================
      AUTH
      ============================================================ */
+  // Razlikuje pogrešnu lozinku od nedostupnog servera (npr. pauziran
+  // Supabase projekat vraća 5xx/HTML) — ranije je sve izgledalo kao
+  // "pogrešna lozinka".
+  function porukaGreskePrijave_(error) {
+    const code = error && error.code;
+    const status = error && error.status;
+    if (code === 'invalid_credentials' || code === 'invalid_grant') return 'Pogrešno korisničko ime ili lozinka.';
+    if (status === 429 || code === 'over_request_rate_limit') return 'Previše pokušaja prijave. Sačekaj nekoliko minuta pa pokušaj ponovo.';
+    if (status === 400 && /invalid login/i.test(String(error.message || ''))) return 'Pogrešno korisničko ime ili lozinka.';
+    console.error('Greška pri prijavi:', error);
+    return 'Server za prijavu trenutno nije dostupan. Pokušaj ponovo za nekoliko minuta; ako se ponavlja, javi administratoru.';
+  }
+
   async function checkLogin_(body) {
     const username = (body.username || '').trim();
     const password = body.password || '';
     if (!username || !password) return { error: 'Korisničko ime i lozinka su obavezni.' };
-    const { data, error } = await sbClient.auth.signInWithPassword({
-      email: usernameToEmail_(username),
-      password
-    });
-    if (error || !data || !data.session) return { error: 'Pogrešno korisničko ime ili lozinka.' };
+    let data, error;
+    try {
+      ({ data, error } = await sbClient.auth.signInWithPassword({
+        email: usernameToEmail_(username),
+        password
+      }));
+    } catch (e) {
+      error = e;
+    }
+    if (error) return { error: porukaGreskePrijave_(error) };
+    if (!data || !data.session) return { error: 'Pogrešno korisničko ime ili lozinka.' };
     return { ok: true, username };
   }
 
