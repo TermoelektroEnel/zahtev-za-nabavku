@@ -92,7 +92,7 @@ textarea.napomena-zbirna{font-family:'IBM Plex Sans',sans-serif;font-size:12.5px
         <th>Jed. mere</th><th style="text-align:right;">Za nabavku</th>
         <th style="text-align:right;">Isporučeno</th>
         <th style="text-align:right;">Preostalo za isporuku</th>
-        <th>Predviđeni datum isporuke</th><th>Rok isporuke</th><th style="text-align:center;">Atest</th>
+        <th>Rok isporuke</th><th style="text-align:center;">Atest</th><th>Predviđeni datum isporuke</th>
         <th>Status</th><th>Datum isporuke</th>
         <th>Dobavljač</th><th>Otpremnica</th><th>Prijemnica</th><th style="min-width:220px;">Napomena</th>
       </tr>
@@ -173,9 +173,9 @@ function render(){
       +'<td class="num" style="font-weight:600;">'+escapeHtml(s.zaNabavku!==undefined?s.zaNabavku:'')+'</td>'
       +'<td><input type="number" min="0" step="any" style="width:80px;" data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="isporuceno" value="'+escapeHtml(s.isporuceno||'')+'"></td>'
       +'<td class="num preostalo" style="font-weight:600;">'+(s.status==='ne poručuje se'?'—':escapeHtml(preostaloZaIsporuku(s)))+'</td>'
-      +'<td><input type="date" data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="predvidjeniDatumIsporuke" value="'+escapeHtml(s.predvidjeniDatumIsporuke||'')+'"></td>'
       +'<td>'+escapeHtml(formatDatumSr(s.rok))+'</td>'
       +'<td style="text-align:center;">'+escapeHtml(s.atest||'—')+'</td>'
+      +'<td><input type="date" data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="predvidjeniDatumIsporuke" value="'+escapeHtml(s.predvidjeniDatumIsporuke||'')+'"></td>'
       +'<td><select data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="status">'
         +'<option value="nije poručeno"'+(s.status==='nije poručeno'?' selected':'')+'>nije poručeno</option>'
         +'<option value="poručeno"'+(s.status==='poručeno'?' selected':'')+'>poručeno</option>'
