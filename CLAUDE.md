@@ -48,6 +48,7 @@ Korisnik koji radi sa Claude-om je **Rukovodilac nabavke** (i administrator). On
 - 18.11.: Zbirna specifikacija — upis posle jednog klika (posle čuvanja polja osvežava se samo taj red, ne cela tabela; ne vraćati `render()` u `onFieldChange`). Tabela u visini prozora sa skrolom unutar kartice: horizontalni skrol bar uvek na dnu, zaglavlje i filteri lepljivi na vrhu.
 - 19.11.: kolona „Ugovorena cena (bez PDV, RSD)“ u Poređenju i izboru i PDF-u.
 - 7.12.: Supabase (besplatni plan) je pauzirao projekat posle ~7 dana bez korišćenja, pa prijava nije radila, a aplikacija je to prikazivala kao pogrešnu lozinku. Sada `checkLogin_` razlikuje pogrešnu lozinku od nedostupnog servera (`porukaGreskePrijave_`), a GitHub Action `.github/workflows/supabase-budilnik.yml` svaki dan u 06:00 UTC šalje mali upit bazi da se ne pauzira (ako baza ne odgovori, posao padne i stiže mejl). GitHub gasi zakazane poslove posle 60 dana bez commit-a u repou — tada ga ponovo uključiti u kartici Actions.
+- 11.12.: Zbirna specifikacija — kolona „Predviđeni datum isporuke“ (polje `predvidjeniDatumIsporuke`) levo od „Rok isporuke“. RPC `update_isporuka_stavke` čuva samo nabrojana polja (whitelist u `jsonb_build_object`) — svako novo polje u Zbirnoj mora da se doda i tamo (SQL editor).
 - Stara probna verzija sa podacima na GitHub-u sačuvana je kao tag `arhiva/branch-sa-baza-na-github`.
 
 ## Budućnost

@@ -92,7 +92,7 @@ textarea.napomena-zbirna{font-family:'IBM Plex Sans',sans-serif;font-size:12.5px
         <th>Jed. mere</th><th style="text-align:right;">Za nabavku</th>
         <th style="text-align:right;">Isporučeno</th>
         <th style="text-align:right;">Preostalo za isporuku</th>
-        <th>Rok isporuke</th><th style="text-align:center;">Atest</th>
+        <th>Predviđeni datum isporuke</th><th>Rok isporuke</th><th style="text-align:center;">Atest</th>
         <th>Status</th><th>Datum isporuke</th>
         <th>Dobavljač</th><th>Otpremnica</th><th>Prijemnica</th><th style="min-width:220px;">Napomena</th>
       </tr>
@@ -103,6 +103,7 @@ textarea.napomena-zbirna{font-family:'IBM Plex Sans',sans-serif;font-size:12.5px
         <th><input type="text" data-filter="sifra" placeholder="filtriraj…"></th>
         <th><input type="text" data-filter="opis" placeholder="filtriraj…"></th>
         <th><input type="text" data-filter="jm" placeholder="filtriraj…"></th>
+        <th></th>
         <th></th>
         <th></th>
         <th></th>
@@ -172,6 +173,7 @@ function render(){
       +'<td class="num" style="font-weight:600;">'+escapeHtml(s.zaNabavku!==undefined?s.zaNabavku:'')+'</td>'
       +'<td><input type="number" min="0" step="any" style="width:80px;" data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="isporuceno" value="'+escapeHtml(s.isporuceno||'')+'"></td>'
       +'<td class="num preostalo" style="font-weight:600;">'+(s.status==='ne poručuje se'?'—':escapeHtml(preostaloZaIsporuku(s)))+'</td>'
+      +'<td><input type="date" data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="predvidjeniDatumIsporuke" value="'+escapeHtml(s.predvidjeniDatumIsporuke||'')+'"></td>'
       +'<td>'+escapeHtml(formatDatumSr(s.rok))+'</td>'
       +'<td style="text-align:center;">'+escapeHtml(s.atest||'—')+'</td>'
       +'<td><select data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="status">'
@@ -187,7 +189,7 @@ function render(){
       +'<td><textarea rows="1" class="napomena-zbirna" data-req="'+reqIdx+'" data-idx="'+idx+'" data-field="napomenaZbirna" placeholder="komentar…">'+escapeHtml(s.napomenaZbirna||'')+'</textarea></td>'
       +'</tr>';
   }); });
-  tbody.innerHTML = html || '<tr><td colspan="17" style="text-align:center;color:#888;padding:16px;">Nema pozicija koje odgovaraju filterima.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="18" style="text-align:center;color:#888;padding:16px;">Nema pozicija koje odgovaraju filterima.</td></tr>';
   tbody.querySelectorAll('[data-field]').forEach(el=>el.addEventListener('change',onFieldChange));
 }
 document.querySelectorAll('[data-filter]').forEach(inp=>{
