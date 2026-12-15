@@ -1641,6 +1641,18 @@ function loadImageDims_(dataUri){
     img.src=dataUri;
   });
 }
+// Tekst nalepljen iz Word-a često ima tab (npr. posle oznake "•" u listi) i
+// slične nevidljive znake. jsPDF ne nacrta deo reda posle taba, pa se u PDF-u
+// gubio deo opisa. Zato se pre crtanja svi takvi znaci pretvaraju u razmak.
+function ocistiZaPdf_(s){
+  return String(s ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\t\v\f\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u0000-\u0008\u000E-\u001F\u007F\u200B-\u200D\u2060\uFEFF]/g, '')
+    .replace(/ {2,}/g, ' ');
+}
+const ocistiCelijuPdf_ = data => { data.cell.text = (data.cell.text || []).map(ocistiZaPdf_); };
+
 // jsPDF-ov ugrađeni font (helvetica) nema č/ć/š/đ/ž — učitavamo IBM Plex Sans
 // (isti font koji sajt već koristi) sa punom podrškom za srpsku latinicu.
 async function ensurePdfFonts_(doc){
@@ -1696,7 +1708,7 @@ async function buildPonudaPdfBlob_(p, zahtev){
     doc.setFont('IBMPlexSans','normal'); doc.setFontSize(6.8); doc.setTextColor(120,120,120);
     doc.text(h[0], x+2, y+4);
     doc.setFont('IBMPlexSans','bold'); doc.setFontSize(9); doc.setTextColor(20,20,20);
-    const lines = doc.splitTextToSize(h[1], boxWidths[i]-4);
+    const lines = doc.splitTextToSize(ocistiZaPdf_(h[1]), boxWidths[i]-4);
     doc.text(lines.slice(0,2), x+2, y+8.5);
   });
   y += 14;
@@ -1713,7 +1725,7 @@ async function buildPonudaPdfBlob_(p, zahtev){
     doc.setFont('IBMPlexSans','normal'); doc.setFontSize(6.8); doc.setTextColor(120,120,120);
     doc.text(h[0], x+2, y+4);
     doc.setFont('IBMPlexSans','bold'); doc.setFontSize(8.5); doc.setTextColor(20,20,20);
-    const lines = doc.splitTextToSize(h[1], colW2-4);
+    const lines = doc.splitTextToSize(ocistiZaPdf_(h[1]), colW2-4);
     doc.text(lines.slice(0,1), x+2, y+9);
   });
   y += 12 + 5;
@@ -1721,7 +1733,7 @@ async function buildPonudaPdfBlob_(p, zahtev){
   // --- Napomena (samo ako postoji) — istaknut okvir, isti princip kao na ekranu ---
   if(p.napomena && p.napomena.trim()){
     doc.setFont('IBMPlexSans','normal'); doc.setFontSize(8.5);
-    const napLines = doc.splitTextToSize(p.napomena, contentWidth - 10);
+    const napLines = doc.splitTextToSize(ocistiZaPdf_(p.napomena), contentWidth - 10);
     const boxHeight = 6 + napLines.length * 4 + 4;
     doc.setFillColor(251, 241, 228);
     doc.rect(marginX, y, contentWidth, boxHeight, 'F');
@@ -1826,6 +1838,7 @@ async function buildPonudaPdfBlob_(p, zahtev){
   ] : undefined;
 
   doc.autoTable({
+    didParseCell: ocistiCelijuPdf_,
     head, body, foot, startY:y, margin:{left:marginX,right:marginX}, theme:'grid',
     styles:{ font:'IBMPlexSans', fontSize:6.5, cellPadding:1.4, lineColor:[205,205,198], lineWidth:0.15, textColor:[30,30,30], valign:'middle' },
     headStyles:{ fillColor:[36,61,76], textColor:[255,255,255], fontStyle:'bold', fontSize:6.3, lineColor:[90,115,130], lineWidth:0.35, halign:'center' },
