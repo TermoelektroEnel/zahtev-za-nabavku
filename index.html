@@ -55,6 +55,8 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{background:#E7E
 .tag{font-family:'IBM Plex Mono',monospace;font-size:11px;background:var(--steel-dark);color:#fff;padding:2px 7px;border-radius:12px;}
 .status-u_izradi{background:var(--line-soft);color:var(--ink-soft);}
 .status-na_overi{background:#FCE9C7;color:#8A5A00;}
+.status-kod_upravnika{background:#DCE8F7;color:#1F4E8C;}
+.status-vracen_referentu{background:#F8D3CC;color:var(--danger);}
 .status-vracen_na_doradu{background:#F8D3CC;color:var(--danger);}
 .status-odobren{background:#D7EBDC;color:var(--good);}
 .overa-actions{display:flex;gap:8px;margin-top:10px;}
@@ -329,6 +331,13 @@ input[type=password]:focus{outline:2px solid var(--steel);outline-offset:1px;}
       <div id="naOveriWrap"></div>
     </div>
 
+    <!-- KOD VAS KAO UPRAVNIKA GRADILIŠTA -->
+    <div class="card" id="kodUpravnikaCard" style="display:none;">
+      <h2>Zahtevi koje vam je poslao referent <span class="broj-na-overi" id="kodUpravnikaBroj"></span></h2>
+      <div class="hint" style="margin:-8px 0 12px;">Proverite i po potrebi izmenite zahtev, pa ga pošaljite na overu ili vratite referentu sa komentarom.</div>
+      <div id="kodUpravnikaWrap"></div>
+    </div>
+
     <!-- ČEKA UPIT (samo Rukovodilac nabavke) -->
     <div class="card" id="cekaUpitCard" style="display:none;">
       <h2>Zahtevi koji čekaju upit ka dobavljačima <span class="broj-na-overi" id="cekaUpitBroj"></span></h2>
@@ -352,6 +361,8 @@ input[type=password]:focus{outline:2px solid var(--steel);outline-offset:1px;}
             <select id="filterStatus" style="min-width:150px;">
               <option value="">Svi statusi</option>
               <option value="u_izradi">U izradi</option>
+              <option value="kod_upravnika">Kod upravnika</option>
+              <option value="vracen_referentu">Vraćeno referentu</option>
               <option value="na_overi">Na overi</option>
               <option value="vracen_na_doradu">Vraćeno na doradu</option>
               <option value="odobren">Odobreno</option>
@@ -568,7 +579,7 @@ async function otvoriPrilog_(path){
 const $ = id => document.getElementById(id);
 const yy = new Date().getFullYear().toString().slice(-2);
 let GRADILISTA = [], NALOZI = [], MOJA_GRADILISTA = null; // null = sva
-let APPROVAL_ROLES = [], CURRENT_USER_ID = null, IS_ADMIN = false, IS_MAGACIONER = false;
+let APPROVAL_ROLES = [], CURRENT_USER_ID = null, IS_ADMIN = false, IS_MAGACIONER = false, IS_REFERENT = false;
 let PORUCENI_ZAHTEVI = new Set();
 let UPITI = []; // evidencija upita ka dobavljačima (učitava se samo za Rukovodioca nabavke)
 
@@ -602,8 +613,22 @@ async function apiListApprovalLog(requestId){
 }
 async function apiPosaljiNaOveru(id){
   const res = await fetch(SCRIPT_URL, { method:'POST', body: JSON.stringify({ action:'posaljiNaOveru', id }) });
-  if(!res.ok) throw new Error('Greška pri slanju na overu.');
-  return res.json();
+  const d = await res.json();
+  // Baza može da odbije slanje (npr. referent, ili zahtev nije kod ovog upravnika) — tada se mejl ne šalje.
+  if(!res.ok || (d && d.error)) throw new Error((d && d.error) || 'Greška pri slanju na overu.');
+  return d;
+}
+async function apiPosaljiUpravniku(id){
+  const res = await fetch(SCRIPT_URL, { method:'POST', body: JSON.stringify({ action:'posaljiUpravniku', id }) });
+  const d = await res.json();
+  if(!res.ok || (d && d.error)) throw new Error((d && d.error) || 'Greška pri slanju upravniku.');
+  return d;
+}
+async function apiVratiReferentu(id, komentar){
+  const res = await fetch(SCRIPT_URL, { method:'POST', body: JSON.stringify({ action:'vratiReferentu', id, komentar }) });
+  const d = await res.json();
+  if(!res.ok || (d && d.error)) throw new Error((d && d.error) || 'Greška pri vraćanju referentu.');
+  return d;
 }
 async function apiOveriZahtev(id, stavke, komentar){
   const res = await fetch(SCRIPT_URL, { method:'POST', body: JSON.stringify({ action:'overiZahtev', id, stavke, komentar }) });
@@ -652,8 +677,9 @@ async function loadRefData(){
   $('gradiliste').innerHTML = '<option value="">Učitavanje…</option>';
   $('gradiliste').disabled = true;
   try{
-    const [gData, nData, moja, arData, myUid, admFlag, magFlag, pData] = await Promise.all([apiListGradilista(), apiListNalozi(), ZN.myGradilista(), apiListApprovalRoles(), ZN.currentUserId(), ZN.isAdmin(), ZN.isMagacioner(), apiListPorucenePonude()]);
-    GRADILISTA = (gData.gradilista||[]).map(g=>({ code:String(g.kod), naziv:g.naziv }));
+    const [gData, nData, moja, arData, myUid, admFlag, magFlag, pData, refFlag] = await Promise.all([apiListGradilista(), apiListNalozi(), ZN.myGradilista(), apiListApprovalRoles(), ZN.currentUserId(), ZN.isAdmin(), ZN.isMagacioner(), apiListPorucenePonude(), ZN.isReferent()]);
+    GRADILISTA = (gData.gradilista||[]).map(g=>({ code:String(g.kod), naziv:g.naziv, upravnikId:g.upravnikId||null }));
+    IS_REFERENT = !!refFlag;
     NALOZI = (nData.nalozi||[]).map(n=>({ code:n.kod, opis:n.opis, gradiliste:n.gradiliste }));
     MOJA_GRADILISTA = moja;
     APPROVAL_ROLES = (arData.roles||[]);
@@ -1000,8 +1026,15 @@ function renderList(){
     const gradHtml = gradilistaGrupe.map(g=>`<span class="ng-grad">${escapeHtml(g)}${nazivGradilista(g)?' · '+escapeHtml(nazivGradilista(g)):''}</span>`).join('');
     return `<div class="nalog-group-title">${escapeHtml(nalogKod)}${gradHtml}${naziv?'<span class="ng-naziv">— '+escapeHtml(naziv)+'</span>':''} <span class="hint">(${items.length})</span></div>`
       + items.map(r=>{
-        const mozeNaOveru = !IS_MAGACIONER && (r.status==='u_izradi' || r.status==='vracen_na_doradu');
-        const mozeIzmenu = !IS_MAGACIONER && ((r.status||'u_izradi')==='u_izradi' || r.status==='vracen_na_doradu');
+        const st = r.status||'u_izradi';
+        const jeUpr = jeUpravnikZa(r);
+        const mozeNaOveru = !IS_MAGACIONER && !IS_REFERENT && (st==='u_izradi' || st==='vracen_na_doradu' || (st==='kod_upravnika' && (jeUpr || IS_ADMIN)));
+        const moj = !!CURRENT_USER_ID && r.createdBy===CURRENT_USER_ID;
+        const mozeUpravniku = !IS_MAGACIONER && IS_REFERENT && moj && (st==='u_izradi' || st==='vracen_referentu');
+        const mozeVratitiReferentu = mozeVratitiReferentu_(r);
+        const mozeIzmenu = !IS_MAGACIONER && ((st==='u_izradi' && (!IS_REFERENT || moj))
+          || (st==='vracen_referentu' && (moj || IS_ADMIN))
+          || (st==='vracen_na_doradu' && !IS_REFERENT) || (st==='kod_upravnika' && (jeUpr || IS_ADMIN)));
         const mozeBrisanje = !IS_MAGACIONER && (mozeIzmenu || IS_ADMIN);
         const statusKlasaStavke = PORUCENI_ZAHTEVI.has(r.id) ? 's-porucen' : 's-'+(r.status||'u_izradi');
         return `
@@ -1016,6 +1049,8 @@ function renderList(){
           <button class="btn-ghost" data-detalji="${r.id}">Prikaži i štampaj</button>
           ${mozeIzmenu?`<button class="btn-ghost" data-edit="${r.id}">Izmeni</button>`:''}
           ${mozeBrisanje?`<button class="btn-ghost" data-del="${r.id}">Obriši</button>`:''}
+          ${mozeVratitiReferentu?`<button class="btn-ghost" data-vrati-referentu="${r.id}">Vrati referentu</button>`:''}
+          ${mozeUpravniku?`<button class="btn btn-primary" style="width:auto;" data-posalji-upravniku="${r.id}">Pošalji upravniku</button>`:''}
           ${mozeNaOveru?`<button class="btn btn-primary" style="width:auto;" data-posalji-overu="${r.id}">Pošalji na overu</button>`:''}
         </div>
       </div>`;}).join('');
@@ -1023,6 +1058,8 @@ function renderList(){
   wrap.querySelectorAll('[data-detalji]').forEach(b=>b.addEventListener('click',e=>openZahtevView(e.target.dataset.detalji)));
   wrap.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',e=>openEdit(e.target.dataset.edit)));
   wrap.querySelectorAll('[data-posalji-overu]').forEach(b=>b.addEventListener('click',e=>posaljiNaOveruClick(e.target.dataset.posaljiOveru)));
+  wrap.querySelectorAll('[data-posalji-upravniku]').forEach(b=>b.addEventListener('click',e=>posaljiUpravnikuClick(e.target.dataset.posaljiUpravniku)));
+  wrap.querySelectorAll('[data-vrati-referentu]').forEach(b=>b.addEventListener('click',e=>vratiReferentuClick(e.target.dataset.vratiReferentu)));
   wrap.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async e=>{
     if(confirm('Obrisati ovaj zahtev? Ova radnja se ne može poništiti.')){
       const id=e.target.dataset.del;
@@ -1036,6 +1073,7 @@ function renderList(){
     }
   }));
   renderNaOveri();
+  renderKodUpravnika();
   renderCekaUpit();
 }
 $('filterNalog').addEventListener('change', renderList);
@@ -1072,6 +1110,8 @@ function jeTrenutniOveravalac(r){
 function statusTekst(r){
   const st = r.status || 'u_izradi';
   if(st==='u_izradi') return 'U izradi';
+  if(st==='kod_upravnika') return 'Kod upravnika gradilišta';
+  if(st==='vracen_referentu') return 'Vraćeno referentu';
   if(st==='vracen_na_doradu') return 'Vraćeno na doradu';
   if(st==='na_overi'){
     const ime = imeOsobe(r.approvalStep);
@@ -1256,7 +1296,7 @@ async function posaljiNaOveruClick(id){
     }
     if(posalato) alert('Zahtev je poslat na overu, mejl je automatski poslat.');
   }catch(e){
-    alert('Slanje na overu nije uspelo. Pokušaj ponovo.');
+    alert('Slanje na overu nije uspelo. ' + (e && e.message ? e.message : 'Pokušaj ponovo.'));
   }
 }
 
@@ -1278,6 +1318,86 @@ async function posaljiApprovalMail_(r, targetEmail, subject, bodyText){
     return false;
   }
   return true;
+}
+
+/* ===== REFERENT GRADILIŠTA -> UPRAVNIK GRADILIŠTA ===== */
+function upravnikIdZa(r){
+  const g = GRADILISTA.find(x=>x.code===String(r.gradiliste));
+  return g ? g.upravnikId : null;
+}
+function jeUpravnikZa(r){
+  return !!CURRENT_USER_ID && upravnikIdZa(r)===CURRENT_USER_ID;
+}
+// Upravnik vraća referentu zahtev koji mu je poslat, ili zahtev referenta koji je
+// iz lanca overe vraćen na doradu. Da li je autor zaista referent proverava baza.
+function mozeVratitiReferentu_(r){
+  if(!(jeUpravnikZa(r) || IS_ADMIN)) return false;
+  if(r.status==='kod_upravnika') return true;
+  return r.status==='vracen_na_doradu' && !!r.createdBy && r.createdBy!==CURRENT_USER_ID;
+}
+
+async function posaljiUpravnikuClick(id){
+  const r = DATA.requests.find(x=>x.id===id); if(!r) return;
+  const upravnik = await ZN.korisnikMail(upravnikIdZa(r));
+  if(!upravnik){ alert('Za ovo gradilište nije određen upravnik. Obratite se administratoru.'); return; }
+  if(!confirm(`Poslati zahtev ${r.redniBroj} upravniku gradilišta (${upravnik.username})?`)) return;
+  const posleVracanja = r.status==='vracen_referentu';
+  try{
+    await apiPosaljiUpravniku(id);
+  }catch(e){ alert('Slanje upravniku nije uspelo: ' + e.message); return; }
+  await loadData();
+  const noviR = DATA.requests.find(x=>x.id===id) || r;
+  const poslato = await posaljiApprovalMail_(noviR, upravnik.email,
+    `Zahtev za nabavku ${noviR.redniBroj} - ${posleVracanja?'ispravljen i ponovo poslat':'čeka vašu proveru'} (upravnik gradilišta)`,
+    `Referent je ${posleVracanja?'ispravio i ponovo poslao':'popunio i poslao'} vama zahtev za nabavku ${noviR.redniBroj}.\nProverite ga i po potrebi izmenite, pa ga pošaljite na overu ili vratite referentu.`);
+  if(poslato) alert('Zahtev je poslat upravniku gradilišta, mejl je automatski poslat.');
+}
+
+async function vratiReferentuClick(id){
+  const r = DATA.requests.find(x=>x.id===id); if(!r) return;
+  const komentar = prompt(`Vraćate zahtev ${r.redniBroj} referentu.\nUpišite šta treba ispraviti (obavezno):`);
+  if(komentar===null) return;
+  if(!komentar.trim()){ alert('Komentar je obavezan kada se zahtev vraća referentu.'); return; }
+  try{
+    await apiVratiReferentu(id, komentar.trim());
+  }catch(e){ alert('Vraćanje referentu nije uspelo: ' + e.message); return; }
+  await loadData();
+  const noviR = DATA.requests.find(x=>x.id===id) || r;
+  const referentEmail = noviR.createdByEmail || (noviR.createdByUsername ? noviR.createdByUsername + '@te-enel.rs' : null);
+  if(!referentEmail){ alert('Zahtev je vraćen referentu, ali mejl nije poslat (nepoznata adresa).'); return; }
+  const poslato = await posaljiApprovalMail_(noviR, referentEmail,
+    `Zahtev za nabavku ${noviR.redniBroj} - vraćen vam na ispravku`,
+    `Upravnik gradilišta vam je vratio zahtev za nabavku ${noviR.redniBroj}.\nKomentar: ${komentar.trim()}\nIspravite zahtev i ponovo ga pošaljite upravniku.`);
+  if(poslato) alert('Zahtev je vraćen referentu, mejl je automatski poslat.');
+}
+
+function renderKodUpravnika(){
+  const card = $('kodUpravnikaCard'), wrap = $('kodUpravnikaWrap');
+  if(!card) return;
+  const moji = DATA.requests.filter(r => jeUpravnikZa(r) &&
+    (r.status==='kod_upravnika' || (r.status==='vracen_na_doradu' && r.createdBy && r.createdBy!==CURRENT_USER_ID)));
+  if(!moji.length){ card.style.display='none'; wrap.innerHTML=''; return; }
+  card.style.display='block';
+  $('kodUpravnikaBroj').textContent = moji.length;
+  wrap.innerHTML = moji.map(r=>`
+    <div class="overa-item">
+      <div class="top">
+        <div>
+          <strong>${escapeHtml(r.redniBroj)}</strong> — ${escapeHtml(nazivGradilista(r.gradiliste)||r.gradiliste)} ${statusBadgeHtml(r)}
+          <div class="hint">Nalog: ${escapeHtml(r.nalog)} · Popunio: ${escapeHtml(r.createdByUsername||'—')}${r.lastReturnComment?' · Komentar: '+escapeHtml(r.lastReturnComment):''}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-ghost" data-ku-detalji="${r.id}">Prikaži</button>
+          <button class="btn-ghost" data-ku-edit="${r.id}">Izmeni</button>
+          <button class="btn-ghost" data-ku-vrati="${r.id}">Vrati referentu</button>
+          <button class="btn btn-primary" style="width:auto;" data-ku-overa="${r.id}">Pošalji na overu</button>
+        </div>
+      </div>
+    </div>`).join('');
+  wrap.querySelectorAll('[data-ku-detalji]').forEach(b=>b.addEventListener('click',e=>openZahtevView(e.currentTarget.dataset.kuDetalji)));
+  wrap.querySelectorAll('[data-ku-edit]').forEach(b=>b.addEventListener('click',e=>openEdit(e.currentTarget.dataset.kuEdit)));
+  wrap.querySelectorAll('[data-ku-vrati]').forEach(b=>b.addEventListener('click',e=>vratiReferentuClick(e.currentTarget.dataset.kuVrati)));
+  wrap.querySelectorAll('[data-ku-overa]').forEach(b=>b.addEventListener('click',e=>posaljiNaOveruClick(e.currentTarget.dataset.kuOvera)));
 }
 
 function renderNaOveri(){
@@ -1570,7 +1690,7 @@ async function openZahtevView(id){
             <div><div class="k">Nalog za realizaciju</div><div class="v">${escapeHtml(r.nalog)}${naziv?'<br><span style="font-size:11px;font-weight:500;color:#555;">'+escapeHtml(naziv)+'</span>':''}</div></div>
             <div><div class="k">Podneo</div><div class="v">${escapeHtml(r.createdByUsername||'—')}</div></div>
           </div>
-          ${r.lastReturnComment?`<div class="err" style="margin:10px 0;">Poslednji komentar (vraćeno na doradu): ${escapeHtml(r.lastReturnComment)}</div>`:''}
+          ${r.lastReturnComment?`<div class="err" style="margin:10px 0;">Poslednji komentar (${r.status==='vracen_referentu'?'vraćeno referentu':'vraćeno na doradu'}): ${escapeHtml(r.lastReturnComment)}</div>`:''}
           ${r.napomena?`<div class="field"><div class="napomena-istaknuta"><span class="napomena-label">📌 Napomena</span>${escapeHtml(r.napomena)}</div></div>`:''}
           ${(r.prilozi&&r.prilozi.length)?`<div class="field"><label>Prilozi</label><div id="overaPrilozi"></div></div>`:''}
           ${mozeIzborZaUpit && r.status!=='odobren'?`<div class="upit-napomena">⚠ Zahtev još nije odobren — količine se mogu promeniti tokom overe. Upit dobavljaču biće označen kao informativni.</div>`:''}
@@ -1823,7 +1943,7 @@ async function openZahtevView(id){
   try{
     const logData = await apiListApprovalLog(r.id);
     const log = logData.log || [];
-    const akcijaTekst = { poslato:'Poslato na overu', overeno:'Overeno i prosleđeno dalje', vraceno:'Vraćeno na doradu', konacno_odobreno:'Konačno odobreno' };
+    const akcijaTekst = { poslato_upravniku:'Poslato upravniku gradilišta', vraceno_referentu:'Vraćeno referentu', poslato:'Poslato na overu', overeno:'Overeno i prosleđeno dalje', vraceno:'Vraćeno na doradu', konacno_odobreno:'Konačno odobreno' };
     $('overaLog').innerHTML = log.length ? `<table class="log-table"><thead><tr><th>Korak</th><th>Akcija</th><th>Ko</th><th>Kada</th><th>Komentar</th></tr></thead><tbody>
       ${log.map((l,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(akcijaTekst[l.action]||l.action)}</td><td>${escapeHtml(l.actorUsername||'—')}</td><td>${new Date(l.createdAt).toLocaleString('sr-RS')}</td><td>${escapeHtml(l.komentar||'—')}</td></tr>`).join('')}
     </tbody></table>` : '<div class="hint">Još uvek nema istorije.</div>';
@@ -1975,7 +2095,7 @@ async function buildRequestPdfBlob_(r){
   let logRows = [];
   try{
     const logData = await apiListApprovalLog(r.id);
-    const akcijaTekst = { poslato:'Poslato na overu', overeno:'Overeno i prosleđeno dalje', vraceno:'Vraćeno na doradu', konacno_odobreno:'Konačno odobreno' };
+    const akcijaTekst = { poslato_upravniku:'Poslato upravniku gradilišta', vraceno_referentu:'Vraćeno referentu', poslato:'Poslato na overu', overeno:'Overeno i prosleđeno dalje', vraceno:'Vraćeno na doradu', konacno_odobreno:'Konačno odobreno' };
     logRows = (logData.log || []).map((l,i)=>[
       String(i+1),
       akcijaTekst[l.action] || l.action,

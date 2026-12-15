@@ -1410,7 +1410,7 @@ async function loadPonudaLog_(id){
   try{
     const data = await apiGet('listPonudaLog', { ponudaId:id });
     const log = data.log||[];
-    const akcijaTekst = { poslato:'Poslato na overu', overeno:'Overeno i prosleđeno dalje', vraceno:'Vraćeno na doradu', konacno_odobreno:'Konačno odobreno' };
+    const akcijaTekst = { poslato_upravniku:'Poslato upravniku gradilišta', vraceno_referentu:'Vraćeno referentu', poslato:'Poslato na overu', overeno:'Overeno i prosleđeno dalje', vraceno:'Vraćeno na doradu', konacno_odobreno:'Konačno odobreno' };
     wrap.innerHTML = log.length ? `<table class="log-table"><thead><tr><th>Korak</th><th>Akcija</th><th>Ko</th><th>Kada</th><th>Komentar</th></tr></thead><tbody>
       ${log.map((l,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(akcijaTekst[l.action]||l.action)}</td><td>${escapeHtml(l.actorUsername||'—')}</td><td>${new Date(l.createdAt).toLocaleString('sr-RS')}</td><td>${escapeHtml(l.komentar||'—')}</td></tr>`).join('')}
     </tbody></table>` : '<div class="hint">Još uvek nema istorije.</div>';

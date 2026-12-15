@@ -191,7 +191,7 @@
     if (action === 'listGradilista') {
       const { data, error } = await sbClient.from('gradilista').select('*').order('kod');
       if (error) throw error;
-      return { gradilista: data.map(r => ({ kod: r.kod, naziv: r.naziv })) };
+      return { gradilista: data.map(r => ({ kod: r.kod, naziv: r.naziv, upravnikId: r.upravnik_id || null })) };
     }
     if (action === 'listNalozi') {
       const { data, error } = await sbClient.from('nalozi').select('*').order('kod');
@@ -336,6 +336,9 @@
       case 'overiZahtev': return overiZahtev_(body);
       case 'vratiNaDoradu': return vratiNaDoradu_(body);
       case 'updateApprovalRole': return updateApprovalRole_(body);
+      case 'posaljiUpravniku': return posaljiUpravniku_(body);
+      case 'vratiReferentu': return vratiReferentu_(body);
+      case 'setUserRole': return setUserRole_(body);
       default: return { error: 'Nepoznata akcija.' };
     }
   }
@@ -396,7 +399,7 @@
     if (!kod || kod < 901 || kod > 999) return { error: 'Oznaka gradilišta mora biti broj od 901 do 999.' };
     const naziv = (body.naziv || '').trim();
     if (!naziv) return { error: 'Naziv gradilišta je obavezan.' };
-    const { error } = await sbClient.from('gradilista').insert({ kod: String(kod), naziv });
+    const { error } = await sbClient.from('gradilista').insert({ kod: String(kod), naziv, upravnik_id: body.upravnikId || null });
     if (error) return { error: error.code === '23505' ? 'Gradilište sa tom oznakom već postoji.' : error.message };
     return { gradiliste: { kod: String(kod), naziv } };
   }
@@ -404,8 +407,10 @@
   async function updateGradiliste_(body) {
     const naziv = (body.naziv || '').trim();
     if (!naziv) return { error: 'Naziv gradilišta je obavezan.' };
+    const izmena = { naziv };
+    if ('upravnikId' in body) izmena.upravnik_id = body.upravnikId || null;
     const { data, error } = await sbClient.from('gradilista')
-      .update({ naziv }).eq('kod', String(body.kod)).select().maybeSingle();
+      .update(izmena).eq('kod', String(body.kod)).select().maybeSingle();
     if (error) return { error: error.message };
     if (!data) return { error: 'Gradilište nije pronađeno.' };
     return { gradiliste: { kod: String(body.kod), naziv } };
@@ -588,6 +593,26 @@
     return { ok: true };
   }
 
+  /* ---- Referent gradilišta -> upravnik gradilišta ---- */
+  async function posaljiUpravniku_(body) {
+    const { error } = await sbClient.rpc('posalji_upravniku', { p_request_id: body.id });
+    if (error) return { error: error.message };
+    return { ok: true };
+  }
+
+  async function vratiReferentu_(body) {
+    const { error } = await sbClient.rpc('vrati_referentu', { p_request_id: body.id, p_komentar: body.komentar || '' });
+    if (error) return { error: error.message };
+    return { ok: true };
+  }
+
+  // Admin: uloga Korisnik <-> Referent (admin i magacioner se ovde ne menjaju)
+  async function setUserRole_(body) {
+    const { error } = await sbClient.rpc('set_user_role', { p_user_id: body.id, p_role: body.role });
+    if (error) return { error: error.message };
+    return { ok: true };
+  }
+
   async function updateApprovalRole_(body) {
     const step = Number(body.step);
     if (!step || step < 1 || step > 4) return { error: 'Nepoznat korak.' };
@@ -729,6 +754,17 @@
     async isAdmin() {
       const { data, error } = await sbClient.rpc('is_admin');
       return !error && !!data;
+    },
+    async isReferent() {
+      const { data, error } = await sbClient.rpc('is_referent');
+      return !error && !!data;
+    },
+    // Korisničko ime i adresa za mejl bilo kog korisnika (npr. upravnika gradilišta).
+    async korisnikMail(id) {
+      if (!id) return null;
+      const { data } = await sbClient.from('profiles_public').select('id, username, email').eq('id', id).maybeSingle();
+      if (!data) return null;
+      return { username: data.username, email: data.email || (data.username + '@te-enel.rs') };
     },
     async isMagacioner() {
       const { data, error } = await sbClient.rpc('is_magacioner');

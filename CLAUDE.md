@@ -19,12 +19,15 @@ Zajednički fajlovi: `supabase-backend.js` (sav pristup bazi), `supabase-config.
 
 - Projekat `zahtev-za-nabavku`, ref `yalsccrxelnswxdekzsf`. Isti projekat koristi i aplikacija BZR evidencije (šema `bzr`), pa se ništa van ove aplikacije ne dira.
 - Glavne tabele (šema `public`): `requests`, `nalozi`, `gradilista`, `profiles`, `approval_roles`, `request_approval_log`, `ponude_izvestaji`, `ponuda_approval_log`, `upiti`, `potpisi`, `adrese_isporuke`. Logika overe je u RPC funkcijama (`add_request`, `posalji_na_overu`, `overi_zahtev`, `add_ponuda_izvestaj`, `add_dopunski_izvestaj`, `overi_ponudu`, `postavi_porucen_ponuda`, `get_porucene_ponude` …).
-- `supabase/schema.sql` je samo početna šema; kasnije izmene su pokretane ručno u SQL editoru. Pre pisanja SQL-a proveri stvarno stanje baze (Supabase konektor).
-- Mejlovi se šalju preko Edge Function-a i servisa Resend; korisnici se upravljaju kroz Edge Function `supabase/functions/manage-users`.
+- `supabase/schema.sql` je samo početna šema; kasnije izmene su pokretane ručno u SQL editoru. Pre pisanja SQL-a proveri stvarno stanje baze (Supabase konektor). Od 15.12.2026. svaki pokrenuti SQL se čuva u `supabase/migracije/` (datum u imenu fajla).
+- Mejlovi se šalju preko Edge Function-a i servisa Resend; korisnici se upravljaju kroz Edge Function `supabase/functions/manage-users`. PAŽNJA: kod u repou NIJE isti kao objavljena verzija (objavljena ima uloge, email, gradilišta); `send-request-email` i `send-approval-reminders` uopšte nisu u repou. Zato se uloga Referent postavlja RPC-om `set_user_role`, a ne preko `manage-users`.
 
 ## Uloge
 
 Korisnik koji radi sa Claude-om je **Rukovodilac nabavke** (i administrator). On dobija mejl čim podnosilac pošalje zahtev na overu, kako bi slao upite dobavljačima dok zahtev još prolazi lanac overe.
+
+Uloge u `profiles.role`: `user` (korisnik), `referent`, `magacioner`, `admin`. Lanac overe (`approval_roles`, koraci 1–4) je isti za sva gradilišta.
+**Referent gradilišta** (od 15.12.2026.): popunjava zahtev i šalje ga upravniku (`posalji_upravniku` → status `kod_upravnika`); ne može da šalje na overu (blokira `posalji_na_overu`). **Upravnik gradilišta** = `gradilista.upravnik_id` (jedan po gradilištu, bira se u Admin → Gradilišta): menja zahtev, šalje ga u lanac overe ili vraća referentu (`vrati_referentu` → `vracen_referentu`, komentar obavezan). Zahtev referenta vraćen na doradu iz lanca ide upravniku.
 
 ## Pravila rada (od korisnika)
 
@@ -49,6 +52,7 @@ Korisnik koji radi sa Claude-om je **Rukovodilac nabavke** (i administrator). On
 - 19.11.: kolona „Ugovorena cena (bez PDV, RSD)“ u Poređenju i izboru i PDF-u.
 - 7.12.: Supabase (besplatni plan) je pauzirao projekat posle ~7 dana bez korišćenja, pa prijava nije radila, a aplikacija je to prikazivala kao pogrešnu lozinku. Sada `checkLogin_` razlikuje pogrešnu lozinku od nedostupnog servera (`porukaGreskePrijave_`), a GitHub Action `.github/workflows/supabase-budilnik.yml` svaki dan u 06:00 UTC šalje mali upit bazi da se ne pauzira (ako baza ne odgovori, posao padne i stiže mejl). GitHub gasi zakazane poslove posle 60 dana bez commit-a u repou — tada ga ponovo uključiti u kartici Actions.
 - 11.12.: Zbirna specifikacija — kolona „Predviđeni datum isporuke“ (polje `predvidjeniDatumIsporuke`) levo od „Rok isporuke“. RPC `update_isporuka_stavke` čuva samo nabrojana polja (whitelist u `jsonb_build_object`) — svako novo polje u Zbirnoj mora da se doda i tamo (SQL editor).
+- 15.12.: uloga Referent gradilišta i korak „Kod upravnika“ (vidi Uloge); SQL u `supabase/migracije/2026-12-15-referent-gradilista.sql`. Na stranicama: kartica „Zahtevi koje vam je poslao referent“ za upravnika, mejl upravniku/referentu preko `send-request-email`, u Adminu uloga Referent i upravnik po gradilištu. Tok sa pravim nalozima još nije isproban (otvoreno).
 - Stara probna verzija sa podacima na GitHub-u sačuvana je kao tag `arhiva/branch-sa-baza-na-github`.
 
 ## Budućnost
