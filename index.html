@@ -1979,6 +1979,18 @@ function arrayBufferToBase64_(buffer){
   return btoa(binary);
 }
 
+// Tekst nalepljen iz Word-a često ima tab (npr. posle oznake "•" u listi) i
+// slične nevidljive znake. jsPDF ne nacrta deo reda posle taba, pa se u PDF-u
+// gubio deo opisa. Zato se pre crtanja svi takvi znaci pretvaraju u razmak.
+function ocistiZaPdf_(s){
+  return String(s ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\t\v\f\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u0000-\u0008\u000E-\u001F\u007F\u200B-\u200D\u2060\uFEFF]/g, '')
+    .replace(/ {2,}/g, ' ');
+}
+const ocistiCelijuPdf_ = data => { data.cell.text = (data.cell.text || []).map(ocistiZaPdf_); };
+
 // jsPDF-ov ugrađeni font (helvetica) nema č/ć/š/đ/ž — učitavamo IBM Plex Sans
 // (isti font koji sajt već koristi) sa punom podrškom za srpsku latinicu.
 // Preuzima se samo JEDNOM (keširano u memoriji) i registruje u svaki novi
@@ -2054,7 +2066,7 @@ async function buildRequestPdfBlob_(r){
   // --- Napomena (samo ako postoji) — isti istaknut okvir kao na ekranu ---
   if(r.napomena && r.napomena.trim()){
     doc.setFont('IBMPlexSans','normal'); doc.setFontSize(8.5);
-    const napLines = doc.splitTextToSize(r.napomena, contentWidth - 10);
+    const napLines = doc.splitTextToSize(ocistiZaPdf_(r.napomena), contentWidth - 10);
     const boxHeight = 6 + napLines.length * 4 + 4;
     doc.setFillColor(251, 241, 228);
     doc.rect(marginX, y, contentWidth, boxHeight, 'F');
@@ -2080,7 +2092,8 @@ async function buildRequestPdfBlob_(r){
     margin:{ left:marginX, right:marginX },
     styles:{ font:'IBMPlexSans', fontSize:8.3, cellPadding:2.2, lineColor:[221,221,221], lineWidth:0.1, textColor:[26,26,26] },
     headStyles:{ fillColor:[255,255,255], textColor:[68,68,68], fontStyle:'bold', fontSize:7.3, lineWidth:{bottom:0.4}, lineColor:[20,20,20] },
-    columnStyles:{ 0:{cellWidth:8}, 4:{halign:'right'}, 5:{halign:'right'}, 6:{halign:'right',fontStyle:'bold'}, 8:{halign:'center'} }
+    columnStyles:{ 0:{cellWidth:8}, 4:{halign:'right'}, 5:{halign:'right'}, 6:{halign:'right',fontStyle:'bold'}, 8:{halign:'center'} },
+    didParseCell: ocistiCelijuPdf_
   });
 
   // Istorija (koraci overe/odobravanja i komentari) — isti podaci koji se
@@ -2113,6 +2126,7 @@ async function buildRequestPdfBlob_(r){
       styles:{ font:'IBMPlexSans', fontSize:8, cellPadding:2.2, lineColor:[221,221,221], lineWidth:0.1, textColor:[26,26,26] },
       headStyles:{ fillColor:[255,255,255], textColor:[68,68,68], fontStyle:'bold', fontSize:7.3, lineWidth:{bottom:0.4}, lineColor:[20,20,20] },
       columnStyles:{ 0:{cellWidth:14} },
+      didParseCell: ocistiCelijuPdf_,
     });
   }else{
     doc.setFont('IBMPlexSans','normal'); doc.setFontSize(9); doc.setTextColor(130,130,130);
