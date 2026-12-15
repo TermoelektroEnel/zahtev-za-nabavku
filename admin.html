@@ -180,6 +180,7 @@ td.row-actions > *{margin:0 6px 6px 0;}
       <label for="uRole">Uloga</label>
       <select id="uRole">
         <option value="user">Korisnik (podnosi/overava zahteve)</option>
+        <option value="referent">Referent gradilišta (popunjava zahtev i šalje ga upravniku)</option>
         <option value="magacioner">Magacioner (prati isporuke, ne kreira/menja zahteve)</option>
       </select>
     </div>
@@ -217,6 +218,11 @@ td.row-actions > *{margin:0 6px 6px 0;}
         <label for="gNaziv">Naziv</label>
         <input type="text" id="gNaziv" placeholder="npr. Projektovanje">
       </div>
+    </div>
+    <div class="field">
+      <label for="gUpravnik">Upravnik gradilišta</label>
+      <select id="gUpravnik"><option value="">— nije određen —</option></select>
+      <div class="hint">Referent ovog gradilišta šalje zahteve ovom korisniku, koji ih proverava i šalje na overu.</div>
     </div>
     <div class="err" id="gErr"></div>
     <div style="display:flex;gap:8px;">
@@ -422,7 +428,7 @@ let GRADILISTA=[], NALOZI=[], editingGradilisteKod=null, editingNalogKod=null;
 async function loadAll(){
   try{
     const [gData,nData] = await Promise.all([apiGet('listGradilista'),apiGet('listNalozi')]);
-    GRADILISTA = (gData.gradilista||[]).map(g=>({kod:String(g.kod),naziv:g.naziv}));
+    GRADILISTA = (gData.gradilista||[]).map(g=>({kod:String(g.kod),naziv:g.naziv,upravnikId:g.upravnikId||null}));
     NALOZI = (nData.nalozi||[]).map(n=>({kod:n.kod,opis:n.opis,gradiliste:n.gradiliste}));
     renderGradilistaList(); renderNalogGrid(); renderNalogList(); renderUserGradilistaGrid();
     loadUsers();
@@ -437,10 +443,11 @@ function renderGradilistaList(){
   const wrap=$('gradilisteListWrap');
   if(!GRADILISTA.length){wrap.innerHTML='<div class="empty">Još uvek nema gradilišta.</div>';return;}
   const sorted=[...GRADILISTA].sort((a,b)=>a.kod.localeCompare(b.kod));
-  wrap.innerHTML=`<table><thead><tr><th style="width:90px;">Kod</th><th>Naziv</th><th style="width:140px;"></th></tr></thead><tbody>
+  wrap.innerHTML=`<table><thead><tr><th style="width:90px;">Kod</th><th>Naziv</th><th>Upravnik</th><th style="width:140px;"></th></tr></thead><tbody>
     ${sorted.map(g=>`<tr>
       <td style="font-family:'IBM Plex Mono',monospace;">${escapeHtml(g.kod)}</td>
       <td>${escapeHtml(g.naziv)}</td>
+      <td>${g.upravnikId?escapeHtml(imeKorisnika_(g.upravnikId)):'<span class="hint">—</span>'}</td>
       <td class="row-actions">
         <button class="btn-ghost" data-edit-g="${g.kod}">Uredi</button>
         <button class="btn-ghost" data-del-g="${g.kod}">Obriši</button>
@@ -452,15 +459,28 @@ function renderGradilistaList(){
     try{await apiPost('deleteGradiliste',{kod:e.target.dataset.delG});await loadAll();}catch(err){alert('Brisanje nije uspelo.');}
   }));
 }
+function imeKorisnika_(id){
+  const u=USERS.find(x=>x.id===id);
+  return u ? u.username : '(nepoznat korisnik)';
+}
+// Upravnik može biti običan korisnik ili admin (ne referent ni magacioner).
+function popuniIzborUpravnika_(izabrani){
+  const sel=$('gUpravnik'); if(!sel) return;
+  const kandidati=[...USERS].filter(u=>u.role==='user'||u.role==='admin').sort((a,b)=>String(a.username).localeCompare(String(b.username)));
+  sel.innerHTML='<option value="">— nije određen —</option>'+kandidati.map(u=>`<option value="${escapeHtml(u.id)}">${escapeHtml(u.username)}</option>`).join('');
+  if(izabrani && !kandidati.some(u=>u.id===izabrani)) sel.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(izabrani)}">${escapeHtml(imeKorisnika_(izabrani))}</option>`);
+  sel.value=izabrani||'';
+}
 function openEditGradiliste(kod){
   const g=GRADILISTA.find(x=>x.kod===kod);if(!g)return;
   editingGradilisteKod=kod; $('gKod').value=g.kod; $('gKod').disabled=true; $('gNaziv').value=g.naziv;
+  popuniIzborUpravnika_(g.upravnikId);
   $('gradilisteFormTitle').textContent=`Izmena gradilišta ${kod}`;
   $('gSaveBtn').textContent='Sačuvaj izmene'; $('gCancelBtn').style.display='inline-block';
   $('gKod').closest('.card').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function resetGradilisteForm(){
-  editingGradilisteKod=null; $('gKod').value=''; $('gKod').disabled=false; $('gNaziv').value=''; $('gErr').textContent='';
+  editingGradilisteKod=null; $('gKod').value=''; $('gKod').disabled=false; $('gNaziv').value=''; $('gErr').textContent=''; popuniIzborUpravnika_(null);
   $('gradilisteFormTitle').textContent='Novo gradilište'; $('gSaveBtn').textContent='Dodaj gradilište'; $('gCancelBtn').style.display='none';
 }
 $('gCancelBtn').addEventListener('click',resetGradilisteForm);
@@ -471,7 +491,7 @@ $('gSaveBtn').addEventListener('click',async()=>{
   if(!naziv){$('gErr').textContent='Naziv je obavezan.';return;}
   $('gSaveBtn').disabled=true;
   try{
-    const r=await apiPost(editingGradilisteKod?'updateGradiliste':'addGradiliste',{kod,naziv});
+    const r=await apiPost(editingGradilisteKod?'updateGradiliste':'addGradiliste',{kod,naziv,upravnikId:$('gUpravnik').value||null});
     if(r&&r.error){$('gErr').textContent=r.error;}else{resetGradilisteForm();await loadAll();}
   }catch(e){$('gErr').textContent='Čuvanje nije uspelo.';}
   $('gSaveBtn').disabled=false;
@@ -575,6 +595,8 @@ async function loadUsers(){
   if(r.error){ wrap.innerHTML=`<div class="empty">${escapeHtml(r.error)}</div>`; return; }
   USERS=(r.users||[]);
   renderUserList();
+  renderGradilistaList();
+  if(!editingGradilisteKod) popuniIzborUpravnika_(null);
   loadApprovalRoles();
 }
 
@@ -586,7 +608,8 @@ function renderUserList(){
     ${sorted.map(u=>{
       const isAdmin=u.role==='admin';
       const isMagacioner=u.role==='magacioner';
-      const ulogaLabel = isAdmin?'<span class="tag sva">admin</span>':(isMagacioner?'<span class="tag">magacioner</span>':'<span class="hint">korisnik</span>');
+      const isReferent=u.role==='referent';
+      const ulogaLabel = isAdmin?'<span class="tag sva">admin</span>':(isMagacioner?'<span class="tag">magacioner</span>':(isReferent?'<span class="tag">referent</span>':'<span class="hint">korisnik</span>'));
       return `<tr>
         <td style="font-family:'IBM Plex Mono',monospace;">${escapeHtml(u.username)}</td>
         <td>${ulogaLabel}</td>
@@ -595,7 +618,8 @@ function renderUserList(){
         <td class="row-actions">${isAdmin?'<span class="hint">upravljanje u Dashboard-u</span>':`
           <button class="btn-ghost" data-edit-ug="${escapeHtml(u.id)}">Izmeni gradilišta</button>
           <button class="btn-ghost" data-edit-email="${escapeHtml(u.id)}" data-uname="${escapeHtml(u.username)}" data-email="${escapeHtml(u.email||'')}">Izmeni email</button>
-          <button class="btn-ghost" data-toggle-role="${escapeHtml(u.id)}" data-uname="${escapeHtml(u.username)}" data-role="${escapeHtml(u.role)}">${isMagacioner?'Učini korisnikom':'Učini magacionerom'}</button>
+          ${isReferent?'':`<button class="btn-ghost" data-toggle-role="${escapeHtml(u.id)}" data-uname="${escapeHtml(u.username)}" data-role="${escapeHtml(u.role)}">${isMagacioner?'Učini korisnikom':'Učini magacionerom'}</button>`}
+          ${isMagacioner?'':`<button class="btn-ghost" data-toggle-referent="${escapeHtml(u.id)}" data-uname="${escapeHtml(u.username)}" data-role="${escapeHtml(u.role)}">${isReferent?'Učini korisnikom':'Učini referentom'}</button>`}
           <button class="btn-ghost" data-reset-u="${escapeHtml(u.id)}" data-uname="${escapeHtml(u.username)}">Nova lozinka</button>
           <button class="btn-danger-ghost" data-del-u="${escapeHtml(u.id)}" data-uname="${escapeHtml(u.username)}">Obriši</button>`}</td>
       </tr>`;
@@ -616,6 +640,14 @@ function renderUserList(){
     if(!confirm(`Promeniti ulogu za "${uname}" u ulogu ${opisNove}?`)) return;
     const r=await usersApi('updateUserRole',{ id, role:novaUloga });
     if(r.error) alert(r.error); else await loadUsers();
+  }));
+  wrap.querySelectorAll('[data-toggle-referent]').forEach(b=>b.addEventListener('click',async e=>{
+    const btn=e.currentTarget, id=btn.dataset.toggleReferent, uname=btn.dataset.uname;
+    const novaUloga = btn.dataset.role==='referent' ? 'user' : 'referent';
+    const opisNove = novaUloga==='referent' ? 'referenta gradilišta (popunjava zahtev i šalje ga upravniku, ne šalje na overu)' : 'običnog korisnika';
+    if(!confirm(`Promeniti ulogu za "${uname}" u ulogu ${opisNove}?`)) return;
+    const r=await apiPost('setUserRole',{ id, role:novaUloga });
+    if(r && r.error) alert(r.error); else await loadUsers();
   }));
   wrap.querySelectorAll('[data-reset-u]').forEach(b=>b.addEventListener('click',async e=>{
     const btn=e.currentTarget, id=btn.dataset.resetU, uname=btn.dataset.uname;
@@ -642,7 +674,7 @@ function openEditUserGradilista(id){
   $('uPass').value=''; $('uPass').disabled=true; $('uPass').placeholder='(ostaje nepromenjena)';
   $('uPassHint').textContent='Lozinka se ne menja ovde — koristi dugme "Nova lozinka" u listi.';
   $('uEmail').value=u.email||''; $('uEmail').disabled=true;
-  $('uRole').value=u.role==='magacioner'?'magacioner':'user'; $('uRole').disabled=true;
+  $('uRole').value=(u.role==='magacioner'||u.role==='referent')?u.role:'user'; $('uRole').disabled=true;
   const isSva=u.gradilista===null;
   $('uSva').checked=isSva;
   $('uGradilistaWrap').style.display=isSva?'none':'block';
@@ -690,9 +722,16 @@ $('uSaveBtn').addEventListener('click',async()=>{
   if(!/^[a-z0-9._-]{3,}$/.test(username)){ $('uErr').textContent='Korisničko ime: najmanje 3 znaka (mala slova, brojevi, . _ -).'; return; }
   if(password.length<8){ $('uErr').textContent='Lozinka mora imati bar 8 znakova.'; return; }
   $('uSaveBtn').disabled=true;
-  const r=await usersApi('createUser',{ username, password, gradiliste, email: $('uEmail').value.trim(), role: $('uRole').value });
+  const izabranaUloga=$('uRole').value;
+  const r=await usersApi('createUser',{ username, password, gradiliste, email: $('uEmail').value.trim(), role: izabranaUloga==='referent'?'user':izabranaUloga });
   if(r&&r.error){ $('uErr').textContent=r.error; }
   else{
+    if(izabranaUloga==='referent'){
+      let noviId = r.user && r.user.id;
+      if(!noviId){ await loadUsers(); const nu=USERS.find(x=>x.username===username); noviId = nu && nu.id; }
+      const rr = noviId ? await apiPost('setUserRole',{ id:noviId, role:'referent' }) : { error:'nije pronađen novi korisnik' };
+      if(rr && rr.error) alert(`Korisnik "${username}" je kreiran, ali uloga Referent nije postavljena: ${rr.error}\nPostavi je dugmetom "Učini referentom" u listi.`);
+    }
     resetUserForm();
     $('uInfo').textContent=`Korisnik "${username}" je kreiran.`; $('uInfo').classList.add('visible');
     setTimeout(()=>$('uInfo').classList.remove('visible'),4000);
